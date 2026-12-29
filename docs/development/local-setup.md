@@ -5,7 +5,7 @@
 - Node.js 24 LTS
 - pnpm 11 (the exact expected version is in the root `packageManager` field)
 
-No database or container runtime is required. Topic selection runs without external services. A real WebRTC conversation requires an OpenAI project API key, GPT-Live access, microphone access, and browser audio playback on localhost or HTTPS.
+Topic selection runs without external services. Saving transcripts requires PostgreSQL (developed against version 17); without it, conversations still work but are not saved. A real WebRTC conversation requires an OpenAI project API key, GPT-Live access, microphone access, and browser audio playback on localhost or HTTPS.
 
 ## Install
 
@@ -30,7 +30,20 @@ The web app defaults to `http://localhost:3001` for API requests. To override it
 cp apps/web/.env.example apps/web/.env.local
 ```
 
+## Database
+
+With PostgreSQL running, set `DATABASE_URL` in `apps/api/.env`. The user name is required; for a Homebrew installation it is your macOS user name (`whoami`). Then create the database and apply the migrations:
+
+```bash
+createdb english_coach
+pnpm --filter @english-coach/api db:migrate
+```
+
+`pnpm install` generates the Prisma client; after changing `apps/api/prisma/schema.prisma`, run `pnpm --filter @english-coach/api exec prisma migrate dev`, then `pnpm --filter @english-coach/api exec prisma generate`.
+
 ## Run
+
+The API loads shared packages from their built output, so run `pnpm build` once after installing and after pulling changes to `packages/`.
 
 Start all application development processes:
 
@@ -48,7 +61,7 @@ pnpm --filter @english-coach/worker dev
 
 The web app defaults to <http://localhost:3000>. The API defaults to <http://localhost:3001>; `GET /health` returns `{ "status": "ok" }`. The worker prints that it is idle because no job system is configured yet. Without `OPENAI_API_KEY`, topic selection remains available and `POST /realtime/sessions` returns a controlled `503` response.
 
-For a live smoke test, choose a topic on `/today`, start the conversation, grant microphone permission, listen for the concise opening question, speak for several turns, request one Hint, and end the conversation. Confirm the browser microphone indicator disappears and that a second conversation starts without refreshing. If autoplay is blocked, use the displayed Play audio action.
+For a live smoke test, choose a topic on `/today`, start the conversation, grant microphone permission, listen for the concise opening question, speak for several turns, request one Hint, and end the conversation. Confirm the browser microphone indicator disappears, the transcript shows both speakers and reports that it was saved, and that a second conversation starts without refreshing. If autoplay is blocked, use the displayed Play audio action.
 
 ## Verify
 
@@ -59,6 +72,12 @@ pnpm test
 pnpm build
 ```
 
+The repository test that needs a database is skipped unless `TEST_DATABASE_URL` points to a migrated database:
+
+```bash
+TEST_DATABASE_URL=postgresql://your-database-user@localhost:5432/english_coach_test pnpm test
+```
+
 Run production builds with each workspace's `start` command after `pnpm build`:
 
 ```bash
@@ -67,4 +86,4 @@ pnpm --filter @english-coach/api start
 pnpm --filter @english-coach/worker start
 ```
 
-PostgreSQL, Prisma, and pg-boss remain intentionally unwired. OpenAI Live now handles the in-session spoken conversation and explicit hints. No transcript, review, conversation record, or learner state is persisted.
+pg-boss remains intentionally unwired. Finished transcripts are stored in PostgreSQL; no audio, review, or learner state is persisted.

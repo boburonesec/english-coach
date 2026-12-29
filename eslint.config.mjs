@@ -10,7 +10,7 @@ const webNextConfig = nextVitals
 
 const config = [
   {
-    ignores: ["**/.next/**", "**/coverage/**", "**/dist/**", "**/node_modules/**"],
+    ignores: ["**/.next/**", "**/coverage/**", "**/dist/**", "**/node_modules/**", "apps/api/src/generated/**"],
   },
   js.configs.recommended,
   ...webNextConfig,

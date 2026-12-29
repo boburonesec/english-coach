@@ -1,6 +1,6 @@
 # Realtime conversation
 
-Realtime speech-to-speech over WebRTC is the primary conversation path. Task 004 enables the first live English conversation while keeping review, persistence, and learner-state work outside the realtime path.
+Realtime speech-to-speech over WebRTC is the primary conversation path. Persistence happens only after the session ends; review and learner-state work stay outside the realtime path.
 
 ```text
 Browser
@@ -31,6 +31,18 @@ Browser <==== WebRTC audio ====> OpenAI Live
 
 The backend is the trusted control plane. `OPENAI_API_KEY` and provider response details remain server-side. The browser receives only the normalized session identifier and SDP answer needed to complete the peer connection.
 
-The backend does not proxy realtime audio. Direct browser-to-provider media avoids avoidable latency, bandwidth, and operational complexity. Transcript deltas are not persisted or presented; Task 005 owns transcript and session finalization design.
+The backend does not proxy realtime audio. Direct browser-to-provider media avoids avoidable latency, bandwidth, and operational complexity.
+
+## Transcript finalization
+
+- The data channel delivers `session.input_transcript.delta` (learner) and `session.output_transcript.delta` (partner). The browser keeps the fragments in memory; nothing is sent to the backend during the conversation.
+- When the session ends for any reason, including a failure, the browser builds turns. Each speaker's fragments stay in delivery order, and session timestamps order the two speakers. The provider has no transcript-done event, so waiting for `session.closed` is what lets late fragments arrive.
+- The transcript is shown immediately. If it contains learner speech, the browser sends `{ sessionId, topicId, turns }` to `POST /conversations`.
+- The backend validates it and writes the conversation and its turns in one transaction. The provider session ID is unique, so a retry returns the existing record and never overwrites it.
+- A database failure does not affect live conversation. The learner sees that saving failed and can retry until they start another conversation or leave the page.
+
+Closing the tab mid-conversation loses that transcript. The transcript comes from the browser and there are no user accounts yet, so stored conversations have no owner and the API does not expose them for reading. Both must be settled before the product serves more than one local learner.
+
+## Provider behavior
 
 The adapter follows the current [OpenAI Live API](https://developers.openai.com/api/reference/typescript/resources/live): WebRTC session creation starts the session, and `session.started` signals readiness; the browser does not send another `session.start`. Current Live sessions do not emit an opening-audio-completed event. The implementation therefore does not invent a timing delay or claim exact turn-state precision: the microphone is disabled through connection startup, then enabled when the ready session is asked to open the conversation, as required by the provider's greeting guidance. `session.commentary.appended` is treated only as command acceptance; the first assistant output transcript delta is the available evidence that opening output has begun, not that playback has finished.

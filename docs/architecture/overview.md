@@ -11,7 +11,7 @@ English Coach is a modular monolith. The API and worker are separate runtime pro
 - **Coaching** selects one to three priorities and creates focused practice.
 - **Learner** maintains evidence-backed beliefs about current capability and future recall needs.
 
-The first implemented module is **Topic**. `GET /topics/options` returns a deterministic, curated catalogue of exactly three choices—one each for work, opinion, and personal story. Selection remains local to the web app until a realtime session actually needs the selected topic ID.
+The implemented modules are **Topic**, **RealtimeSession**, and **Conversation**. `GET /topics/options` returns a deterministic, curated catalogue of exactly three choices—one each for work, opinion, and personal story. Selection remains local to the web app until a realtime session actually needs the selected topic ID.
 
 These are planned boundaries, not empty modules to generate before behavior exists. Conversation Partner, Session Reviewer, Learning Coach, and Learner Model are separate AI responsibilities inside these boundaries; they are not separate services.
 
@@ -25,4 +25,4 @@ flowchart LR
     Review --> DB
 ```
 
-The realtime path remains lightweight. The browser carries audio directly to OpenAI Live over WebRTC, while the backend protects credentials, resolves the selected topic, and exchanges the browser's SDP offer for a provider SDP answer. Transcript finalization, detailed review, coaching, and learner-state updates remain later work outside the realtime hot path.
+The realtime path remains lightweight. The browser carries audio directly to OpenAI Live over WebRTC, while the backend protects credentials, resolves the selected topic, and exchanges the browser's SDP offer for a provider SDP answer. When the session ends, the browser submits the transcript to the Conversation module, which stores it in PostgreSQL. Detailed review, coaching, and learner-state updates remain later work outside the realtime hot path.

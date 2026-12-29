@@ -1,7 +1,16 @@
 "use client";
 
-import type { CreateRealtimeSessionResponse } from "@english-coach/contracts";
+import type {
+  CreateRealtimeSessionResponse,
+  FinalizeConversationRequest,
+  TranscriptTurn,
+} from "@english-coach/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  buildTranscriptTurns,
+  hasLearnerSpeech,
+  type TranscriptFragment,
+} from "./conversation-transcript";
 import {
   advanceOpeningProgress,
   canRequestHint,
@@ -22,6 +31,7 @@ const READY_TIMEOUT_MS = 30_000;
 const COMMAND_TIMEOUT_MS = 10_000;
 const OPENING_OUTPUT_TIMEOUT_MS = 15_000;
 const CLOSE_TIMEOUT_MS = 15_000;
+const SAVE_TIMEOUT_MS = 15_000;
 
 export type RealtimeSessionStatus =
   | "idle"
@@ -33,12 +43,25 @@ export type RealtimeSessionStatus =
   | "completed"
   | "error";
 
+export interface FinishedConversation {
+  topicId: string;
+  turns: readonly TranscriptTurn[];
+  saveStatus: "saving" | "saved" | "failed" | "not_needed";
+}
+
+interface ConversationRecord {
+  sessionId: string;
+  topicId: string;
+  fragments: TranscriptFragment[];
+}
+
 interface RealtimeSessionState {
   status: RealtimeSessionStatus;
   error: string | null;
   sessionId: string | null;
   hintPending: boolean;
   audioBlocked: boolean;
+  finishedConversation: FinishedConversation | null;
 }
 
 const initialState: RealtimeSessionState = {
@@ -47,6 +70,7 @@ const initialState: RealtimeSessionState = {
   sessionId: null,
   hintPending: false,
   audioBlocked: false,
+  finishedConversation: null,
 };
 
 function parseSessionResponse(value: unknown): CreateRealtimeSessionResponse {
@@ -154,6 +178,8 @@ export function useRealtimeSession() {
   const hintTimeoutRef = useRef<number | null>(null);
   const closeTimeoutRef = useRef<number | null>(null);
   const eventSequenceRef = useRef(0);
+  const recordRef = useRef<ConversationRecord | null>(null);
+  const finalizationRef = useRef<FinalizeConversationRequest | null>(null);
 
   const transition = useCallback((nextState: RealtimeSessionState) => {
     stateRef.current = nextState;
@@ -213,28 +239,93 @@ export function useRealtimeSession() {
     return `${prefix}_${eventSequenceRef.current}`;
   }, []);
 
+  const saveConversation = useCallback(async () => {
+    const request = finalizationRef.current;
+    if (!request) {
+      return;
+    }
+    const setSaveStatus = (saveStatus: FinishedConversation["saveStatus"]) => {
+      // A newer conversation may have replaced this one while it was being saved.
+      if (finalizationRef.current === request) {
+        updateState((current) =>
+          current.finishedConversation
+            ? {
+                ...current,
+                finishedConversation: { ...current.finishedConversation, saveStatus },
+              }
+            : current,
+        );
+      }
+    };
+
+    setSaveStatus("saving");
+    try {
+      const response = await fetch(`${API_URL}/conversations`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(request),
+        signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
+      });
+      setSaveStatus(response.ok ? "saved" : "failed");
+    } catch {
+      setSaveStatus("failed");
+    }
+  }, [updateState]);
+
+  // Every way a session can end goes through here, so an interrupted conversation is kept too.
+  const finishSession = useCallback(
+    (status: "completed" | "error", message: string | null) => {
+      const record = recordRef.current;
+      recordRef.current = null;
+      releaseResources();
+
+      const turns = record ? buildTranscriptTurns(record.fragments) : [];
+      if (!record || turns.length === 0) {
+        transition({ ...initialState, status, error: message });
+        return;
+      }
+
+      const shouldSave = hasLearnerSpeech(turns);
+      finalizationRef.current = shouldSave
+        ? { sessionId: record.sessionId, topicId: record.topicId, turns }
+        : null;
+      transition({
+        ...initialState,
+        status,
+        error: message,
+        finishedConversation: {
+          topicId: record.topicId,
+          turns,
+          saveStatus: shouldSave ? "saving" : "not_needed",
+        },
+      });
+      void saveConversation();
+    },
+    [releaseResources, saveConversation, transition],
+  );
+
   const failSession = useCallback(
     (message: string, attempt?: symbol) => {
       if (attempt && activeAttemptRef.current !== attempt) {
         return;
       }
-      releaseResources();
-      transition({ ...initialState, status: "error", error: message });
+      finishSession("error", message);
     },
-    [releaseResources, transition],
+    [finishSession],
   );
 
   const completeSession = useCallback(
     (message: string | null = null) => {
-      releaseResources();
-      transition({ ...initialState, status: "completed", error: message });
+      finishSession("completed", message);
     },
-    [releaseResources, transition],
+    [finishSession],
   );
 
   const start = useCallback(
     async (topicId: string) => {
       releaseResources();
+      recordRef.current = null;
+      finalizationRef.current = null;
       const attempt = Symbol("realtime-attempt");
       activeAttemptRef.current = attempt;
       const abortController = new AbortController();
@@ -401,11 +492,14 @@ export function useRealtimeSession() {
             return;
           }
 
-          if (
-            event.type === "session.output_transcript.delta" &&
-            stateRef.current.status === "opening"
-          ) {
-            recordOpeningSignal("output_started");
+          if (event.type === "transcript.delta") {
+            recordRef.current?.fragments.push(event.fragment);
+            if (
+              event.fragment.speaker === "partner" &&
+              stateRef.current.status === "opening"
+            ) {
+              recordOpeningSignal("output_started");
+            }
             return;
           }
 
@@ -480,6 +574,10 @@ export function useRealtimeSession() {
         }
 
         const session = parseSessionResponse(await response.json());
+        if (activeAttemptRef.current !== attempt) {
+          return;
+        }
+        recordRef.current = { sessionId: session.sessionId, topicId, fragments: [] };
         await peerConnection.setRemoteDescription({ type: "answer", sdp: session.sdp });
         await ready;
 
@@ -572,8 +670,7 @@ export function useRealtimeSession() {
       !dataChannel ||
       dataChannel.readyState !== "open"
     ) {
-      releaseResources();
-      transition({ ...initialState, status: "completed" });
+      completeSession();
       return;
     }
 
@@ -598,7 +695,7 @@ export function useRealtimeSession() {
       () => completeSession("The provider did not confirm final session closure."),
       CLOSE_TIMEOUT_MS,
     );
-  }, [completeSession, nextEventId, releaseResources, transition]);
+  }, [completeSession, nextEventId, transition]);
 
   const resumeAudio = useCallback(async () => {
     const remoteAudio = remoteAudioRef.current;
@@ -619,7 +716,12 @@ export function useRealtimeSession() {
 
   const reset = useCallback(() => {
     releaseResources();
-    transition(initialState);
+    recordRef.current = null;
+    // Keep the last transcript, and its pending save, while the next topic is considered.
+    transition({
+      ...initialState,
+      finishedConversation: stateRef.current.finishedConversation,
+    });
   }, [releaseResources, transition]);
 
   useEffect(() => releaseResources, [releaseResources]);
@@ -631,6 +733,7 @@ export function useRealtimeSession() {
     requestHint,
     endConversation,
     resumeAudio,
+    retrySave: saveConversation,
     reset,
   };
 }
