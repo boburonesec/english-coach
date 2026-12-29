@@ -1,28 +1,24 @@
-import { Injectable, type OnModuleDestroy } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import type { FinalizeConversationRequest } from "@english-coach/contracts";
-import { PrismaPg } from "@prisma/adapter-pg";
-import { Prisma, PrismaClient } from "../generated/prisma/client";
-
-export class ConversationStorageNotConfiguredError extends Error {
-  constructor() {
-    super("DATABASE_URL is not configured.");
-    this.name = "ConversationStorageNotConfiguredError";
-  }
-}
+import { DatabaseService } from "../database/database.service";
+import { Prisma } from "../generated/prisma/client";
+import { hashAccessToken } from "./access-token";
 
 @Injectable()
-export class ConversationRepository implements OnModuleDestroy {
-  private client: PrismaClient | null = null;
+export class ConversationRepository {
+  constructor(@Inject(DatabaseService) private readonly database: DatabaseService) {}
 
   /** Stores a conversation once; a retry returns the record already stored. */
   async finalize(conversation: FinalizeConversationRequest): Promise<string> {
-    const client = this.getClient();
+    const client = this.database.getClient();
 
     try {
       const created = await client.conversation.create({
         data: {
+          source: conversation.source,
           providerSessionId: conversation.sessionId,
           topicId: conversation.topicId,
+          accessTokenHash: hashAccessToken(conversation.accessToken),
           turns: {
             createMany: {
               data: conversation.turns.map((turn, position) => ({ ...turn, position })),
@@ -42,23 +38,5 @@ export class ConversationRepository implements OnModuleDestroy {
       }
       throw error;
     }
-  }
-
-  async onModuleDestroy(): Promise<void> {
-    await this.client?.$disconnect();
-  }
-
-  // Created on first use so topics and live conversations work without a database.
-  private getClient(): PrismaClient {
-    if (!this.client) {
-      const connectionString = process.env.DATABASE_URL?.trim();
-      if (!connectionString) {
-        throw new ConversationStorageNotConfiguredError();
-      }
-      this.client = new PrismaClient({
-        adapter: new PrismaPg({ connectionString, connectionTimeoutMillis: 5_000 }),
-      });
-    }
-    return this.client;
   }
 }

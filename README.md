@@ -1,11 +1,11 @@
 # English Coach
 
-English Coach is a conversation-first product designed to help people become more comfortable using English in professional and everyday situations. The current vertical slice supports choosing a curated topic and holding a live, speech-to-speech English conversation over WebRTC, and keeping its transcript.
+English Coach is a conversation-first product designed to help people become more comfortable using English in professional and everyday situations. The current vertical slice supports choosing a curated topic and holding a live, speech-to-speech English conversation over WebRTC, keeping its transcript, and reviewing it with an AI chat of your choice.
 
 ## Workspace
 
 - `apps/web` — Next.js topic-selection and live-conversation experience
-- `apps/api` — NestJS control plane for topics, realtime session establishment, and finished conversations
+- `apps/api` — NestJS control plane for topics, realtime session establishment, finished conversations, and reviews
 - `apps/worker` — runnable background-worker shell
 - `packages/contracts` — shared API contracts
 - `packages/domain` — shared product/domain types
@@ -14,7 +14,7 @@ English Coach is a conversation-first product designed to help people become mor
 
 ## Quick start
 
-Requirements: Node.js 24 LTS and pnpm 11. Saving transcripts also requires PostgreSQL; see [local setup](docs/development/local-setup.md#database).
+Requirements: Node.js 24 LTS and pnpm 11. Saving transcripts and reviews also requires PostgreSQL; see [local setup](docs/development/local-setup.md#database).
 
 ```bash
 pnpm install
@@ -36,4 +36,4 @@ Before making meaningful product or architecture changes, read `AGENTS.md` and t
 
 ## Current scope
 
-Task 005 is implemented: the backend owns the conversation prompt and provider credentials, browser audio travels directly to OpenAI Live, and the finished transcript is shown to the learner and stored in PostgreSQL. Live qualitative acceptance requires a valid `OPENAI_API_KEY`. Post-session review, coaching, and learner-state updates remain future vertical slices.
+Task 006 is implemented: the backend owns the conversation prompt and provider credentials, browser audio travels directly to OpenAI Live, and the finished transcript is shown to the learner and stored in PostgreSQL. Live qualitative acceptance requires a valid `OPENAI_API_KEY`. A conversation held in another AI chat can be pasted in instead, which needs no key. The learner can copy a review request into any AI chat and paste the answer back; the application makes no AI call for either. Coaching and learner-state updates remain future vertical slices.

@@ -7,6 +7,7 @@ import type {
 } from "@english-coach/contracts";
 import { useEffect, useState } from "react";
 import { ConversationTranscriptPanel } from "./conversation-transcript-panel";
+import { ExternalConversationSection } from "./external-conversation-section";
 import { useRealtimeSession } from "./use-realtime-session";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
@@ -252,8 +253,17 @@ export function TodayTopicSelection() {
             <p className="selection-prompt">Select a conversation to see how it begins.</p>
           )}
 
+          {selectedTopic && !sessionIsBusy ? (
+            <ExternalConversationSection
+              key={selectedTopic.id}
+              topic={selectedTopic}
+              onSave={(turns) => realtimeSession.addPastedConversation(selectedTopic.id, turns)}
+            />
+          ) : null}
+
           {finishedConversation ? (
             <ConversationTranscriptPanel
+              key={finishedConversation.sessionId}
               conversation={finishedConversation}
               topicTitle={
                 topics.find((topic) => topic.id === finishedConversation.topicId)?.title ?? null

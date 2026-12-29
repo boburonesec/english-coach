@@ -13,27 +13,73 @@ enum TranscriptSpeaker {
   partner
 }
 
+enum ConversationSource {
+  live
+  /// Brought by the learner from another AI chat: possibly typed, and not captured by the app.
+  pasted
+}
+
 /// A finished conversation. Rows are written once, at finalization.
 model Conversation {
-  id                String           @id @default(uuid()) @db.Uuid
-  /// Makes finalization retries idempotent.
-  providerSessionId String           @unique @map("provider_session_id")
-  topicId           String           @map("topic_id")
-  finalizedAt       DateTime         @default(now()) @map("finalized_at") @db.Timestamptz(3)
+  id                String             @id @default(uuid()) @db.Uuid
+  source            ConversationSource @default(live)
+  /// Makes finalization retries idempotent. Made by the browser for a pasted conversation.
+  providerSessionId String             @unique @map("provider_session_id")
+  topicId           String             @map("topic_id")
+  finalizedAt       DateTime           @default(now()) @map("finalized_at") @db.Timestamptz(3)
+  /// SHA-256 of the browser's secret. Null for conversations saved before reviews existed.
+  accessTokenHash   String?            @map("access_token_hash")
   turns             TranscriptTurn[]
+  review            SessionReview?
 
   @@map("conversations")
 }
 
 model TranscriptTurn {
-  conversationId String            @map("conversation_id") @db.Uuid
+  conversationId String              @map("conversation_id") @db.Uuid
   position       Int
   speaker        TranscriptSpeaker
   text           String
-  startMs        Int               @map("start_ms")
-  endMs          Int               @map("end_ms")
-  conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  /// Timing is known only for live conversations.
+  startMs        Int?                @map("start_ms")
+  endMs          Int?                @map("end_ms")
+  conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  observations   ReviewObservation[]
 
   @@id([conversationId, position])
   @@map("transcript_turns")
+}
+
+enum ObservationCategory {
+  clarity
+  structure
+  language
+  participation
+}
+
+/// The answer the learner brought back from an AI chat. Importing again replaces it.
+model SessionReview {
+  conversationId String              @id @map("conversation_id") @db.Uuid
+  /// The pasted answer, unchanged.
+  rawAnswer      String              @map("raw_answer")
+  importedAt     DateTime            @default(now()) @map("imported_at") @db.Timestamptz(3)
+  conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  observations   ReviewObservation[]
+
+  @@map("session_reviews")
+}
+
+/// Evidence about one learner turn, not a conclusion about the learner.
+model ReviewObservation {
+  conversationId String              @map("conversation_id") @db.Uuid
+  position       Int
+  category       ObservationCategory
+  turnPosition   Int                 @map("turn_position")
+  quote          String
+  note           String
+  review         SessionReview       @relation(fields: [conversationId], references: [conversationId], onDelete: Cascade)
+  turn           TranscriptTurn      @relation(fields: [conversationId, turnPosition], references: [conversationId, position], onDelete: Cascade)
+
+  @@id([conversationId, position])
+  @@map("review_observations")
 }
