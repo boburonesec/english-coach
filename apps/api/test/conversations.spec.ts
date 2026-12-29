@@ -6,8 +6,10 @@ import { AppModule } from "../src/app.module";
 import { ConversationRepository } from "../src/conversation/conversation.repository";
 
 const conversation = {
+  source: "live",
   sessionId: "live_123",
   topicId: "release-or-delay",
+  accessToken: "a".repeat(64),
   turns: [
     { speaker: "partner", text: "What would you do?", startMs: 0, endMs: 900 },
     { speaker: "learner", text: "I would wait.", startMs: 1500, endMs: 2500 },
@@ -43,8 +45,26 @@ describe("POST /conversations", () => {
     expect(finalize).toHaveBeenCalledExactlyOnceWith(conversation);
   });
 
+  it("stores a pasted conversation without timing", async () => {
+    const pasted = {
+      ...conversation,
+      source: "pasted",
+      turns: conversation.turns.map((turn) => ({ ...turn, startMs: null, endMs: null })),
+    };
+    await request(app.getHttpServer()).post("/conversations").send(pasted).expect(201);
+    expect(finalize).toHaveBeenCalledExactlyOnceWith(pasted);
+  });
+
   it.each([
+    ["unknown source", { ...conversation, source: "other" }],
+    ["pasted turns with timing", { ...conversation, source: "pasted" }],
+    [
+      "live turns without timing",
+      { ...conversation, turns: [{ ...conversation.turns[1], startMs: null, endMs: null }] },
+    ],
     ["missing session", { ...conversation, sessionId: " " }],
+    ["missing access token", { ...conversation, accessToken: undefined }],
+    ["guessable access token", { ...conversation, accessToken: "1234" }],
     ["missing turns", { ...conversation, turns: undefined }],
     ["no learner speech", { ...conversation, turns: conversation.turns.slice(0, 1) }],
     ["unknown speaker", { ...conversation, turns: [{ ...conversation.turns[1], speaker: "x" }] }],

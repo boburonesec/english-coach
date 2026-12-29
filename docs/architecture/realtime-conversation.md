@@ -37,11 +37,24 @@ The backend does not proxy realtime audio. Direct browser-to-provider media avoi
 
 - The data channel delivers `session.input_transcript.delta` (learner) and `session.output_transcript.delta` (partner). The browser keeps the fragments in memory; nothing is sent to the backend during the conversation.
 - When the session ends for any reason, including a failure, the browser builds turns. Each speaker's fragments stay in delivery order, and session timestamps order the two speakers. The provider has no transcript-done event, so waiting for `session.closed` is what lets late fragments arrive.
-- The transcript is shown immediately. If it contains learner speech, the browser sends `{ sessionId, topicId, turns }` to `POST /conversations`.
+- The transcript is shown immediately. If it contains learner speech, the browser sends `{ source: "live", sessionId, topicId, accessToken, turns }` to `POST /conversations`.
 - The backend validates it and writes the conversation and its turns in one transaction. The provider session ID is unique, so a retry returns the existing record and never overwrites it.
 - A database failure does not affect live conversation. The learner sees that saving failed and can retry until they start another conversation or leave the page.
 
-Closing the tab mid-conversation loses that transcript. The transcript comes from the browser and there are no user accounts yet, so stored conversations have no owner and the API does not expose them for reading. Both must be settled before the product serves more than one local learner.
+Closing the tab mid-conversation loses that transcript. The transcript comes from the browser and there are no user accounts yet, so stored conversations have no owner and the API does not expose them for reading. The access token, created by the browser and stored only as a hash, permits adding a review and nothing else. Both must be settled before the product serves more than one local learner.
+
+## Pasted conversations
+
+A conversation can also be held in another AI chat, without this realtime path. The browser builds the conversation request, reads the pasted transcript, and shows a preview. It reads `LEARNER:` and `PARTNER:` labels first, then common English chat labels such as `You said:`. Saving uses the same `POST /conversations` with `source: "pasted"`, a browser-made session ID, and null timing.
+
+## Review
+
+1. After the transcript is saved, the browser builds a review request from the turns it already holds. The learner copies it into an AI chat.
+2. The learner pastes the answer back. The browser sends `{ answer }` to `PUT /conversations/:id/review` with the access token in the `Authorization` header.
+3. The API finds the JSON in the answer and keeps observations whose quote appears in the learner turn they name. An answer with none is rejected with `422` and nothing is stored.
+4. The response contains the stored observations and how many were left out. The screen shows each one under the turn it refers to.
+
+The screen shows whether the review is waiting for an answer, saving, ready, or failed. After a failure the pasted text stays in place, so the learner can fix it or try again.
 
 ## Provider behavior
 

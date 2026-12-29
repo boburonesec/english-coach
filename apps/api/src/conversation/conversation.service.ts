@@ -7,11 +7,13 @@ import {
   ServiceUnavailableException,
 } from "@nestjs/common";
 import type {
+  ConversationSource,
   FinalizeConversationRequest,
   FinalizeConversationResponse,
   TranscriptTurn,
 } from "@english-coach/contracts";
 import { TopicService } from "../topic/topic.service";
+import { isAccessToken } from "./access-token";
 import { ConversationRepository } from "./conversation.repository";
 
 const MAX_ID_LENGTH = 256;
@@ -31,7 +33,14 @@ function isOffset(value: unknown): value is number {
   return Number.isInteger(value) && Number(value) >= 0 && Number(value) <= MAX_OFFSET_MS;
 }
 
-function parseTurn(value: unknown): TranscriptTurn {
+function hasValidTiming(turn: Record<string, unknown>, source: ConversationSource): boolean {
+  if (source === "pasted") {
+    return turn.startMs === null && turn.endMs === null;
+  }
+  return isOffset(turn.startMs) && isOffset(turn.endMs) && turn.endMs >= turn.startMs;
+}
+
+function parseTurn(value: unknown, source: ConversationSource): TranscriptTurn {
   const turn = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const text = typeof turn.text === "string" ? turn.text.trim() : "";
 
@@ -41,9 +50,7 @@ function parseTurn(value: unknown): TranscriptTurn {
     text.length > MAX_TURN_LENGTH ||
     // PostgreSQL text cannot contain NUL.
     text.includes("\0") ||
-    !isOffset(turn.startMs) ||
-    !isOffset(turn.endMs) ||
-    turn.endMs < turn.startMs
+    !hasValidTiming(turn, source)
   ) {
     throw new BadRequestException("The transcript contains an invalid turn.");
   }
@@ -51,26 +58,34 @@ function parseTurn(value: unknown): TranscriptTurn {
   return {
     speaker: turn.speaker,
     text,
-    startMs: turn.startMs,
-    endMs: turn.endMs,
+    startMs: turn.startMs as number | null,
+    endMs: turn.endMs as number | null,
   };
 }
 
 function parseRequest(value: unknown): FinalizeConversationRequest {
   const request = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const source = request.source;
+  if (source !== "live" && source !== "pasted") {
+    throw new BadRequestException("A valid conversation source is required.");
+  }
   const sessionId = parseId(request.sessionId, "A valid session ID is required.");
   const topicId = parseId(request.topicId, "A valid topic ID is required.");
+
+  if (!isAccessToken(request.accessToken)) {
+    throw new BadRequestException("A valid access token is required.");
+  }
 
   if (!Array.isArray(request.turns) || request.turns.length > MAX_TURNS) {
     throw new BadRequestException("A valid transcript is required.");
   }
 
-  const turns = request.turns.map(parseTurn);
+  const turns = request.turns.map((turn) => parseTurn(turn, source));
   if (!turns.some((turn) => turn.speaker === "learner")) {
     throw new BadRequestException("The transcript must contain learner speech.");
   }
 
-  return { sessionId, topicId, turns };
+  return { source, sessionId, topicId, accessToken: request.accessToken, turns };
 }
 
 @Injectable()

@@ -7,6 +7,8 @@ export interface TranscriptFragment {
   endMs: number;
 }
 
+type TimedTurn = TranscriptTurn & { startMs: number; endMs: number };
+
 // Speech resuming this quickly is the same turn, even if the other person talked over it.
 const CONTINUOUS_SPEECH_GAP_MS = 300;
 
@@ -16,11 +18,11 @@ const CONTINUOUS_SPEECH_GAP_MS = 300;
  */
 export function buildTranscriptTurns(
   fragments: readonly TranscriptFragment[],
-): TranscriptTurn[] {
+): TimedTurn[] {
   const learner = fragments.filter((fragment) => fragment.speaker === "learner");
   const partner = fragments.filter((fragment) => fragment.speaker === "partner");
-  const turns: TranscriptTurn[] = [];
-  const lastTurnBySpeaker: Partial<Record<TranscriptSpeaker, TranscriptTurn>> = {};
+  const turns: TimedTurn[] = [];
+  const lastTurnBySpeaker: Partial<Record<TranscriptSpeaker, TimedTurn>> = {};
 
   let learnerIndex = 0;
   let partnerIndex = 0;
@@ -48,7 +50,7 @@ export function buildTranscriptTurns(
     }
 
     const startMs = Math.round(fragment.startMs);
-    const turn: TranscriptTurn = {
+    const turn: TimedTurn = {
       speaker: fragment.speaker,
       text: fragment.delta,
       startMs,

@@ -3,9 +3,11 @@
 import type {
   CreateRealtimeSessionResponse,
   FinalizeConversationRequest,
+  FinalizeConversationResponse,
   TranscriptTurn,
 } from "@english-coach/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createAccessToken, type ReviewAccess } from "./conversation-review";
 import {
   buildTranscriptTurns,
   hasLearnerSpeech,
@@ -44,9 +46,12 @@ export type RealtimeSessionStatus =
   | "error";
 
 export interface FinishedConversation {
+  sessionId: string;
   topicId: string;
   turns: readonly TranscriptTurn[];
   saveStatus: "saving" | "saved" | "failed" | "not_needed";
+  /** Available once the conversation is saved. Kept in memory only. */
+  reviewAccess: ReviewAccess | null;
 }
 
 interface ConversationRecord {
@@ -244,14 +249,21 @@ export function useRealtimeSession() {
     if (!request) {
       return;
     }
-    const setSaveStatus = (saveStatus: FinishedConversation["saveStatus"]) => {
+    const setSaveStatus = (
+      saveStatus: FinishedConversation["saveStatus"],
+      reviewAccess: ReviewAccess | null = null,
+    ) => {
       // A newer conversation may have replaced this one while it was being saved.
       if (finalizationRef.current === request) {
         updateState((current) =>
           current.finishedConversation
             ? {
                 ...current,
-                finishedConversation: { ...current.finishedConversation, saveStatus },
+                finishedConversation: {
+                  ...current.finishedConversation,
+                  saveStatus,
+                  reviewAccess,
+                },
               }
             : current,
         );
@@ -266,7 +278,12 @@ export function useRealtimeSession() {
         body: JSON.stringify(request),
         signal: AbortSignal.timeout(SAVE_TIMEOUT_MS),
       });
-      setSaveStatus(response.ok ? "saved" : "failed");
+      if (!response.ok) {
+        setSaveStatus("failed");
+        return;
+      }
+      const { conversationId } = (await response.json()) as FinalizeConversationResponse;
+      setSaveStatus("saved", { conversationId, accessToken: request.accessToken });
     } catch {
       setSaveStatus("failed");
     }
@@ -287,21 +304,50 @@ export function useRealtimeSession() {
 
       const shouldSave = hasLearnerSpeech(turns);
       finalizationRef.current = shouldSave
-        ? { sessionId: record.sessionId, topicId: record.topicId, turns }
+        ? {
+            source: "live",
+            sessionId: record.sessionId,
+            topicId: record.topicId,
+            accessToken: createAccessToken(),
+            turns,
+          }
         : null;
       transition({
         ...initialState,
         status,
         error: message,
         finishedConversation: {
+          sessionId: record.sessionId,
           topicId: record.topicId,
           turns,
           saveStatus: shouldSave ? "saving" : "not_needed",
+          reviewAccess: null,
         },
       });
       void saveConversation();
     },
     [releaseResources, saveConversation, transition],
+  );
+
+  /** Shows and saves a conversation held elsewhere. Call it only while no session is running. */
+  const addPastedConversation = useCallback(
+    (topicId: string, turns: readonly TranscriptTurn[]) => {
+      const accessToken = createAccessToken();
+      const sessionId = `pasted_${createAccessToken()}`;
+      finalizationRef.current = { source: "pasted", sessionId, topicId, accessToken, turns };
+      transition({
+        ...initialState,
+        finishedConversation: {
+          sessionId,
+          topicId,
+          turns,
+          saveStatus: "saving",
+          reviewAccess: null,
+        },
+      });
+      void saveConversation();
+    },
+    [saveConversation, transition],
   );
 
   const failSession = useCallback(
@@ -734,6 +780,7 @@ export function useRealtimeSession() {
     endConversation,
     resumeAudio,
     retrySave: saveConversation,
+    addPastedConversation,
     reset,
   };
 }

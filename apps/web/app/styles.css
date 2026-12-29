@@ -329,6 +329,66 @@ h1 {
   overflow-wrap: anywhere;
 }
 
+.exchange-section {
+  max-width: 48rem;
+  margin-top: 1.5rem;
+  padding: 1.25rem;
+  border-radius: 0.75rem;
+  background: #f4f1e8;
+}
+
+.exchange-section h2,
+.exchange-section h3 {
+  margin: 0;
+}
+
+.exchange-section p {
+  line-height: 1.6;
+}
+
+.exchange-section label {
+  display: block;
+  margin-top: 1.25rem;
+  font-weight: 700;
+}
+
+.exchange-section textarea {
+  width: 100%;
+  min-height: 8rem;
+  margin-top: 0.5rem;
+  padding: 0.75rem;
+  border: 1px solid #c9c4b5;
+  border-radius: 0.5rem;
+  background: #fffdf6;
+  color: inherit;
+  font: inherit;
+}
+
+.exchange-section summary {
+  margin-top: 1rem;
+  cursor: pointer;
+}
+
+.external-conversation {
+  max-width: none;
+  border: 1px solid #c9c4b5;
+  background: #fffdf6;
+}
+
+.turn-observation {
+  margin-top: 0.75rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.5rem;
+  background: #e8efe9;
+}
+
+.turn-observation q {
+  display: block;
+  margin-top: 0.25rem;
+  font-style: italic;
+  overflow-wrap: anywhere;
+}
+
 @media (max-width: 48rem) {
   .topic-grid {
     grid-template-columns: 1fr;

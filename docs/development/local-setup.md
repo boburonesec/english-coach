@@ -5,7 +5,7 @@
 - Node.js 24 LTS
 - pnpm 11 (the exact expected version is in the root `packageManager` field)
 
-Topic selection runs without external services. Saving transcripts requires PostgreSQL (developed against version 17); without it, conversations still work but are not saved. A real WebRTC conversation requires an OpenAI project API key, GPT-Live access, microphone access, and browser audio playback on localhost or HTTPS.
+Topic selection runs without external services. Saving transcripts and reviews requires PostgreSQL (developed against version 17); without it, conversations still work but are not saved. A conversation held in another AI chat can be pasted in without any API key. A real WebRTC conversation requires an OpenAI project API key, GPT-Live access, microphone access, and browser audio playback on localhost or HTTPS.
 
 ## Install
 
@@ -59,9 +59,11 @@ pnpm --filter @english-coach/api dev
 pnpm --filter @english-coach/worker dev
 ```
 
-The web app defaults to <http://localhost:3000>. The API defaults to <http://localhost:3001>; `GET /health` returns `{ "status": "ok" }`. The worker prints that it is idle because no job system is configured yet. Without `OPENAI_API_KEY`, topic selection remains available and `POST /realtime/sessions` returns a controlled `503` response.
+The web app defaults to <http://localhost:3000>. The API defaults to <http://localhost:3001>; `GET /health` returns `{ "status": "ok" }`. The worker prints that it is idle because nothing runs in the background. Without `OPENAI_API_KEY`, topic selection remains available and `POST /realtime/sessions` returns a controlled `503` response.
 
-For a live smoke test, choose a topic on `/today`, start the conversation, grant microphone permission, listen for the concise opening question, speak for several turns, request one Hint, and end the conversation. Confirm the browser microphone indicator disappears, the transcript shows both speakers and reports that it was saved, and that a second conversation starts without refreshing. If autoplay is blocked, use the displayed Play audio action.
+For a live smoke test, choose a topic on `/today`, start the conversation, grant microphone permission, listen for the concise opening question, speak for several turns, request one Hint, and end the conversation. Confirm the browser microphone indicator disappears, the transcript shows both speakers and reports that it was saved, and that a second conversation starts without refreshing. Then copy the review request into an AI chat, paste its answer back, and confirm that observations appear under your turns. If autoplay is blocked, use the displayed Play audio action.
+
+For a check without an API key, choose a topic, copy the conversation request into an AI chat, talk, say “finish the conversation”, paste the transcript, check the preview, and save it. The review steps are the same.
 
 ## Verify
 
@@ -72,7 +74,7 @@ pnpm test
 pnpm build
 ```
 
-The repository test that needs a database is skipped unless `TEST_DATABASE_URL` points to a migrated database:
+The repository tests that need a database are skipped unless `TEST_DATABASE_URL` points to a migrated database:
 
 ```bash
 TEST_DATABASE_URL=postgresql://your-database-user@localhost:5432/english_coach_test pnpm test
@@ -86,4 +88,4 @@ pnpm --filter @english-coach/api start
 pnpm --filter @english-coach/worker start
 ```
 
-pg-boss remains intentionally unwired. Finished transcripts are stored in PostgreSQL; no audio, review, or learner state is persisted.
+Finished transcripts and pasted reviews are stored in PostgreSQL; no audio or learner state is persisted. Reviews need no API key.

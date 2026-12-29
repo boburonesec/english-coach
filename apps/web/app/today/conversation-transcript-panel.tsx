@@ -1,4 +1,14 @@
+import type { ReviewObservation } from "@english-coach/contracts";
+import { useState } from "react";
+import { ConversationReviewSection } from "./conversation-review-section";
 import type { FinishedConversation } from "./use-realtime-session";
+
+const CATEGORY_LABELS: Record<ReviewObservation["category"], string> = {
+  clarity: "Clarity",
+  structure: "Structure",
+  language: "Language",
+  participation: "Participation",
+};
 
 interface ConversationTranscriptPanelProps {
   conversation: FinishedConversation;
@@ -11,6 +21,8 @@ export function ConversationTranscriptPanel({
   topicTitle,
   onRetrySave,
 }: ConversationTranscriptPanelProps) {
+  const [observations, setObservations] = useState<readonly ReviewObservation[]>([]);
+
   return (
     <section className="transcript-panel" aria-labelledby="transcript-heading">
       <p className="category-label">Your conversation</p>
@@ -30,11 +42,28 @@ export function ConversationTranscriptPanel({
           </>
         ) : null}
       </div>
+      {conversation.reviewAccess ? (
+        <ConversationReviewSection
+          access={conversation.reviewAccess}
+          topicTitle={topicTitle}
+          turns={conversation.turns}
+          onReviewed={setObservations}
+        />
+      ) : null}
       <ol className="transcript-turns">
         {conversation.turns.map((turn, index) => (
           <li data-speaker={turn.speaker} key={index}>
             <span>{turn.speaker === "learner" ? "You" : "Partner"}</span>
             <p>{turn.text}</p>
+            {observations
+              .filter((observation) => observation.turn === index)
+              .map((observation, observationIndex) => (
+                <div className="turn-observation" key={observationIndex}>
+                  <strong>{CATEGORY_LABELS[observation.category]}</strong>
+                  <q>{observation.quote}</q>
+                  <p>{observation.note}</p>
+                </div>
+              ))}
           </li>
         ))}
       </ol>
