@@ -21,3 +21,23 @@ export interface CreateRealtimeSessionResponse {
   sessionId: string;
   sdp: string;
 }
+
+export type TranscriptSpeaker = "learner" | "partner";
+
+export interface TranscriptTurn {
+  speaker: TranscriptSpeaker;
+  text: string;
+  /** Milliseconds from the beginning of the realtime session. */
+  startMs: number;
+  endMs: number;
+}
+
+export interface FinalizeConversationRequest {
+  sessionId: string;
+  topicId: string;
+  turns: readonly TranscriptTurn[];
+}
+
+export interface FinalizeConversationResponse {
+  conversationId: string;
+}

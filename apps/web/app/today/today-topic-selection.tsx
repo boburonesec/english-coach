@@ -6,6 +6,7 @@ import type {
   TopicOptionsResponse,
 } from "@english-coach/contracts";
 import { useEffect, useState } from "react";
+import { ConversationTranscriptPanel } from "./conversation-transcript-panel";
 import { useRealtimeSession } from "./use-realtime-session";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
@@ -59,6 +60,7 @@ export function TodayTopicSelection() {
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
   const realtimeSession = useRealtimeSession();
+  const { finishedConversation } = realtimeSession;
   const sessionIsBusy = !["idle", "error", "completed"].includes(
     realtimeSession.status,
   );
@@ -249,6 +251,16 @@ export function TodayTopicSelection() {
           ) : (
             <p className="selection-prompt">Select a conversation to see how it begins.</p>
           )}
+
+          {finishedConversation ? (
+            <ConversationTranscriptPanel
+              conversation={finishedConversation}
+              topicTitle={
+                topics.find((topic) => topic.id === finishedConversation.topicId)?.title ?? null
+              }
+              onRetrySave={() => void realtimeSession.retrySave()}
+            />
+          ) : null}
         </>
       )}
     </main>

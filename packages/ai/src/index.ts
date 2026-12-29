@@ -57,6 +57,7 @@ export class OpenAILiveSessionProvider implements LiveSessionProvider {
               allowed_server_events: [
                 { type: "session.started" },
                 { type: "session.commentary.appended" },
+                { type: "session.input_transcript.delta" },
                 { type: "session.output_transcript.delta" },
                 { type: "session.closed" },
                 { type: "error" },

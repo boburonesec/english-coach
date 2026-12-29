@@ -1,0 +1,102 @@
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+  ServiceUnavailableException,
+} from "@nestjs/common";
+import type {
+  FinalizeConversationRequest,
+  FinalizeConversationResponse,
+  TranscriptTurn,
+} from "@english-coach/contracts";
+import { TopicService } from "../topic/topic.service";
+import { ConversationRepository } from "./conversation.repository";
+
+const MAX_ID_LENGTH = 256;
+const MAX_TURNS = 2_000;
+const MAX_TURN_LENGTH = 20_000;
+const MAX_OFFSET_MS = 24 * 60 * 60 * 1_000;
+
+function parseId(value: unknown, message: string): string {
+  const id = typeof value === "string" ? value.trim() : "";
+  if (!id || id.length > MAX_ID_LENGTH || id.includes("\0")) {
+    throw new BadRequestException(message);
+  }
+  return id;
+}
+
+function isOffset(value: unknown): value is number {
+  return Number.isInteger(value) && Number(value) >= 0 && Number(value) <= MAX_OFFSET_MS;
+}
+
+function parseTurn(value: unknown): TranscriptTurn {
+  const turn = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const text = typeof turn.text === "string" ? turn.text.trim() : "";
+
+  if (
+    (turn.speaker !== "learner" && turn.speaker !== "partner") ||
+    !text ||
+    text.length > MAX_TURN_LENGTH ||
+    // PostgreSQL text cannot contain NUL.
+    text.includes("\0") ||
+    !isOffset(turn.startMs) ||
+    !isOffset(turn.endMs) ||
+    turn.endMs < turn.startMs
+  ) {
+    throw new BadRequestException("The transcript contains an invalid turn.");
+  }
+
+  return {
+    speaker: turn.speaker,
+    text,
+    startMs: turn.startMs,
+    endMs: turn.endMs,
+  };
+}
+
+function parseRequest(value: unknown): FinalizeConversationRequest {
+  const request = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
+  const sessionId = parseId(request.sessionId, "A valid session ID is required.");
+  const topicId = parseId(request.topicId, "A valid topic ID is required.");
+
+  if (!Array.isArray(request.turns) || request.turns.length > MAX_TURNS) {
+    throw new BadRequestException("A valid transcript is required.");
+  }
+
+  const turns = request.turns.map(parseTurn);
+  if (!turns.some((turn) => turn.speaker === "learner")) {
+    throw new BadRequestException("The transcript must contain learner speech.");
+  }
+
+  return { sessionId, topicId, turns };
+}
+
+@Injectable()
+export class ConversationService {
+  private readonly logger = new Logger(ConversationService.name);
+
+  constructor(
+    @Inject(TopicService) private readonly topicService: TopicService,
+    @Inject(ConversationRepository) private readonly repository: ConversationRepository,
+  ) {}
+
+  async finalize(requestBody: unknown): Promise<FinalizeConversationResponse> {
+    const request = parseRequest(requestBody);
+
+    if (!this.topicService.findById(request.topicId)) {
+      throw new NotFoundException("Conversation topic not found.");
+    }
+
+    try {
+      return { conversationId: await this.repository.finalize(request) };
+    } catch (error) {
+      // Log only the error class: database errors can echo transcript content.
+      this.logger.error(
+        `Conversation could not be stored (${error instanceof Error ? error.name : "unknown"}).`,
+      );
+      throw new ServiceUnavailableException("The conversation could not be saved.");
+    }
+  }
+}

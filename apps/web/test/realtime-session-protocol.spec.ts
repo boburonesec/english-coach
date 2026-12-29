@@ -36,6 +36,22 @@ describe("realtime session protocol", () => {
     ).toEqual({ type: "unknown" });
   });
 
+  it("maps transcript events to the person who spoke", () => {
+    const event = { delta: "Hi", start_ms: 10, end_ms: 20 };
+    const fragment = { delta: "Hi", startMs: 10, endMs: 20 };
+
+    expect(
+      parseLiveServerEvent(
+        JSON.stringify({ ...event, type: "session.input_transcript.delta" }),
+      ),
+    ).toEqual({ type: "transcript.delta", fragment: { ...fragment, speaker: "learner" } });
+    expect(
+      parseLiveServerEvent(
+        JSON.stringify({ ...event, type: "session.output_transcript.delta" }),
+      ),
+    ).toEqual({ type: "transcript.delta", fragment: { ...fragment, speaker: "partner" } });
+  });
+
   it("activates opening after acknowledgement then output", () => {
     const afterAcknowledgement = advanceOpeningProgress(
       createOpeningProgress(),

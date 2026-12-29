@@ -1,7 +1,9 @@
+import type { TranscriptFragment } from "./conversation-transcript";
+
 export type ParsedLiveServerEvent =
   | { type: "session.started"; sessionId: string }
   | { type: "session.commentary.appended"; clientEventId: string | null }
-  | { type: "session.output_transcript.delta" }
+  | { type: "transcript.delta"; fragment: TranscriptFragment }
   | { type: "session.closed"; reason: string }
   | { type: "error"; clientEventId: string | null }
   | { type: "unknown" };
@@ -62,11 +64,22 @@ export function parseLiveServerEvent(data: unknown): ParsedLiveServerEvent {
   }
 
   if (
-    value.type === "session.output_transcript.delta" &&
+    (value.type === "session.input_transcript.delta" ||
+      value.type === "session.output_transcript.delta") &&
     typeof value.delta === "string" &&
-    value.delta.length > 0
+    value.delta.length > 0 &&
+    typeof value.start_ms === "number" &&
+    typeof value.end_ms === "number"
   ) {
-    return { type: "session.output_transcript.delta" };
+    return {
+      type: "transcript.delta",
+      fragment: {
+        speaker: value.type === "session.input_transcript.delta" ? "learner" : "partner",
+        delta: value.delta,
+        startMs: value.start_ms,
+        endMs: value.end_ms,
+      },
+    };
   }
 
   if (value.type === "session.closed") {

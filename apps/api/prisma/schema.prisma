@@ -1,0 +1,39 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum TranscriptSpeaker {
+  learner
+  partner
+}
+
+/// A finished conversation. Rows are written once, at finalization.
+model Conversation {
+  id                String           @id @default(uuid()) @db.Uuid
+  /// Makes finalization retries idempotent.
+  providerSessionId String           @unique @map("provider_session_id")
+  topicId           String           @map("topic_id")
+  finalizedAt       DateTime         @default(now()) @map("finalized_at") @db.Timestamptz(3)
+  turns             TranscriptTurn[]
+
+  @@map("conversations")
+}
+
+model TranscriptTurn {
+  conversationId String            @map("conversation_id") @db.Uuid
+  position       Int
+  speaker        TranscriptSpeaker
+  text           String
+  startMs        Int               @map("start_ms")
+  endMs          Int               @map("end_ms")
+  conversation   Conversation      @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, position])
+  @@map("transcript_turns")
+}
