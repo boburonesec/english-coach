@@ -76,6 +76,10 @@ function parseRequest(value: unknown): FinalizeConversationRequest {
     throw new BadRequestException("A valid access token is required.");
   }
 
+  if (!isAccessToken(request.learnerKey)) {
+    throw new BadRequestException("A valid learner key is required.");
+  }
+
   if (!Array.isArray(request.turns) || request.turns.length > MAX_TURNS) {
     throw new BadRequestException("A valid transcript is required.");
   }
@@ -85,7 +89,14 @@ function parseRequest(value: unknown): FinalizeConversationRequest {
     throw new BadRequestException("The transcript must contain learner speech.");
   }
 
-  return { source, sessionId, topicId, accessToken: request.accessToken, turns };
+  return {
+    source,
+    sessionId,
+    topicId,
+    accessToken: request.accessToken,
+    learnerKey: request.learnerKey,
+    turns,
+  };
 }
 
 @Injectable()

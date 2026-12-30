@@ -1,14 +1,19 @@
-import type { ConversationTopic, TranscriptTurn } from "@english-coach/contracts";
+import type { ConversationTopic, LearningTarget, TranscriptTurn } from "@english-coach/contracts";
 import { useState } from "react";
 import { CopyRequest } from "./copy-request";
 import { buildConversationPrompt, parsePastedConversation } from "./external-conversation";
 
 interface ExternalConversationSectionProps {
   topic: ConversationTopic;
+  recallTargets: readonly LearningTarget[];
   onSave: (turns: readonly TranscriptTurn[]) => void;
 }
 
-export function ExternalConversationSection({ topic, onSave }: ExternalConversationSectionProps) {
+export function ExternalConversationSection({
+  topic,
+  recallTargets,
+  onSave,
+}: ExternalConversationSectionProps) {
   const [pasted, setPasted] = useState("");
   const [preview, setPreview] = useState<readonly TranscriptTurn[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -41,7 +46,10 @@ export function ExternalConversationSection({ topic, onSave }: ExternalConversat
         Copy the request into any AI chat you use, in voice mode if it has one. When you are done,
         say “finish the conversation” and paste the transcript here.
       </p>
-      <CopyRequest label="Copy conversation request" text={buildConversationPrompt(topic)} />
+      <CopyRequest
+        label="Copy conversation request"
+        text={buildConversationPrompt(topic, recallTargets)}
+      />
 
       <label htmlFor="pasted-conversation">Conversation transcript</label>
       <textarea

@@ -15,6 +15,7 @@ The application makes no AI call for a review. The browser builds a review reque
 - An observation is kept only if its category is known and its quote appears in the learner turn it points to.
 - The pasted answer is stored unchanged with the accepted observations. A new import replaces the previous review in one transaction.
 - The conversation itself can also be held in another AI chat. The learner copies a conversation request, asks that chat for a labelled transcript, checks a preview, and saves it. The conversation is stored with source `pasted` and without timing. The live path of ADR 002 is unchanged and optional.
+- The same answer also proposes coaching priorities; see [ADR 006](006-coaching-priority-selection.md).
 - There is no queue, worker job, or shared database package, because nothing runs in the background.
 - Until accounts exist, the browser creates a random 256-bit token for each conversation and keeps it in memory. The API stores only its SHA-256 hash and accepts a review only with the token, within 24 hours of finalization.
 

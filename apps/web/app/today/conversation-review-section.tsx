@@ -1,4 +1,4 @@
-import type { ReviewObservation, TranscriptTurn } from "@english-coach/contracts";
+import type { ImportReviewResponse, LearningTarget, TranscriptTurn } from "@english-coach/contracts";
 import { useState } from "react";
 import { buildReviewPrompt, importReview, type ReviewAccess } from "./conversation-review";
 import { CopyRequest } from "./copy-request";
@@ -7,7 +7,8 @@ interface ConversationReviewSectionProps {
   access: ReviewAccess;
   topicTitle: string | null;
   turns: readonly TranscriptTurn[];
-  onReviewed: (observations: readonly ReviewObservation[]) => void;
+  targets: readonly LearningTarget[];
+  onReviewed: (review: ImportReviewResponse) => void;
 }
 
 type ReviewState =
@@ -20,19 +21,24 @@ export function ConversationReviewSection({
   access,
   topicTitle,
   turns,
+  targets,
   onReviewed,
 }: ConversationReviewSectionProps) {
   const [review, setReview] = useState<ReviewState>({ status: "waiting" });
   const [answer, setAnswer] = useState("");
-  const prompt = buildReviewPrompt(topicTitle, turns);
+  const prompt = buildReviewPrompt(topicTitle, turns, targets);
 
   const saveAnswer = async () => {
     setReview({ status: "saving" });
     try {
-      const { observations, skippedCount } = await importReview(access, answer);
-      onReviewed(observations);
+      const imported = await importReview(access, answer, targets);
+      onReviewed(imported);
       setAnswer("");
-      setReview({ status: "ready", count: observations.length, skippedCount });
+      setReview({
+        status: "ready",
+        count: imported.observations.length,
+        skippedCount: imported.skippedCount,
+      });
     } catch (error) {
       setReview({
         status: "error",
@@ -53,6 +59,9 @@ export function ConversationReviewSection({
       <label htmlFor="review-answer">
         {review.status === "ready" ? "Replace with another AI answer" : "AI answer"}
       </label>
+      {review.status === "ready" ? (
+        <p>A new answer replaces this review, its focus, and any practice saved for it.</p>
+      ) : null}
       <textarea
         id="review-answer"
         value={answer}
@@ -74,7 +83,7 @@ export function ConversationReviewSection({
         {review.status === "ready" ? (
           <p>
             Review saved: {review.count} {review.count === 1 ? "observation" : "observations"} from
-            this conversation, shown next to your words below.
+            this conversation.
             {review.skippedCount > 0
               ? ` ${review.skippedCount} left out because they did not match the transcript.`
               : ""}

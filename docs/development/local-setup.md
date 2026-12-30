@@ -39,6 +39,8 @@ createdb english_coach
 pnpm --filter @english-coach/api db:migrate
 ```
 
+Run the `db:migrate` command again after pulling changes that add migrations.
+
 `pnpm install` generates the Prisma client; after changing `apps/api/prisma/schema.prisma`, run `pnpm --filter @english-coach/api exec prisma migrate dev`, then `pnpm --filter @english-coach/api exec prisma generate`.
 
 ## Run
@@ -61,7 +63,7 @@ pnpm --filter @english-coach/worker dev
 
 The web app defaults to <http://localhost:3000>. The API defaults to <http://localhost:3001>; `GET /health` returns `{ "status": "ok" }`. The worker prints that it is idle because nothing runs in the background. Without `OPENAI_API_KEY`, topic selection remains available and `POST /realtime/sessions` returns a controlled `503` response.
 
-For a live smoke test, choose a topic on `/today`, start the conversation, grant microphone permission, listen for the concise opening question, speak for several turns, request one Hint, and end the conversation. Confirm the browser microphone indicator disappears, the transcript shows both speakers and reports that it was saved, and that a second conversation starts without refreshing. Then copy the review request into an AI chat, paste its answer back, and confirm that observations appear under your turns. If autoplay is blocked, use the displayed Play audio action.
+For a live smoke test, choose a topic on `/today`, start the conversation, grant microphone permission, listen for the concise opening question, speak for several turns, request one Hint, and end the conversation. Confirm the browser microphone indicator disappears, the transcript shows both speakers and reports that it was saved, and that a second conversation starts without refreshing. Then copy the review request into an AI chat, paste its answer back, and confirm that one to three priorities appear first, that you can dismiss and restore one, and that the other observations appear under your turns. Do the same with the practice request, then refresh the page and confirm that your learning points appear above the topics. If autoplay is blocked, use the displayed Play audio action.
 
 For a check without an API key, choose a topic, copy the conversation request into an AI chat, talk, say “finish the conversation”, paste the transcript, check the preview, and save it. The review steps are the same.
 
@@ -88,4 +90,4 @@ pnpm --filter @english-coach/api start
 pnpm --filter @english-coach/worker start
 ```
 
-Finished transcripts and pasted reviews are stored in PostgreSQL; no audio or learner state is persisted. Reviews need no API key.
+Finished transcripts and pasted reviews are stored in PostgreSQL; no audio is persisted. Priorities, practice results, and learning points are stored too and belong to a random key in the browser's local storage; clearing the site's data starts a new learner. Reviews need no API key.

@@ -2,12 +2,15 @@
 
 import type {
   ConversationTopic,
+  LearningTargetsResponse,
   TopicCategory,
   TopicOptionsResponse,
 } from "@english-coach/contracts";
 import { useEffect, useState } from "react";
 import { ConversationTranscriptPanel } from "./conversation-transcript-panel";
 import { ExternalConversationSection } from "./external-conversation-section";
+import { fetchTargets } from "./learner-targets";
+import { LearningTargetsSection } from "./learning-targets-section";
 import { useRealtimeSession } from "./use-realtime-session";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001";
@@ -60,6 +63,9 @@ export function TodayTopicSelection() {
   const [selectedTopic, setSelectedTopic] = useState<ConversationTopic | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [targets, setTargets] = useState<LearningTargetsResponse>([]);
+  const [evidenceVersion, setEvidenceVersion] = useState(0);
+  const reloadTargets = () => setEvidenceVersion((version) => version + 1);
   const realtimeSession = useRealtimeSession();
   const { finishedConversation } = realtimeSession;
   const sessionIsBusy = !["idle", "error", "completed"].includes(
@@ -98,6 +104,22 @@ export function TodayTopicSelection() {
     return () => controller.abort();
   }, [attempt]);
 
+  useEffect(() => {
+    let isCurrent = true;
+    // Learning points are extra: without them, conversations work as before.
+    fetchTargets().then(
+      (loaded) => {
+        if (isCurrent) {
+          setTargets(loaded);
+        }
+      },
+      () => undefined,
+    );
+    return () => {
+      isCurrent = false;
+    };
+  }, [evidenceVersion]);
+
   return (
     <main className="today-page">
       <header className="today-header">
@@ -118,6 +140,7 @@ export function TodayTopicSelection() {
         <p className="loading-state" aria-live="polite">Loading today&apos;s conversations…</p>
       ) : (
         <>
+          <LearningTargetsSection targets={targets} onChanged={reloadTargets} />
           <section className="topic-grid" aria-label="Conversation choices">
             {topics.map((topic) => (
               <button
@@ -257,6 +280,7 @@ export function TodayTopicSelection() {
             <ExternalConversationSection
               key={selectedTopic.id}
               topic={selectedTopic}
+              recallTargets={targets.filter(({ recall }) => recall)}
               onSave={(turns) => realtimeSession.addPastedConversation(selectedTopic.id, turns)}
             />
           ) : null}
@@ -268,7 +292,9 @@ export function TodayTopicSelection() {
               topicTitle={
                 topics.find((topic) => topic.id === finishedConversation.topicId)?.title ?? null
               }
+              targets={targets}
               onRetrySave={() => void realtimeSession.retrySave()}
+              onEvidenceChanged={reloadTargets}
             />
           ) : null}
         </>

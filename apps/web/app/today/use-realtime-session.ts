@@ -8,6 +8,7 @@ import type {
 } from "@english-coach/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createAccessToken, type ReviewAccess } from "./conversation-review";
+import { getLearnerKey } from "./learner-targets";
 import {
   buildTranscriptTurns,
   hasLearnerSpeech,
@@ -309,6 +310,7 @@ export function useRealtimeSession() {
             sessionId: record.sessionId,
             topicId: record.topicId,
             accessToken: createAccessToken(),
+            learnerKey: getLearnerKey(),
             turns,
           }
         : null;
@@ -334,7 +336,14 @@ export function useRealtimeSession() {
     (topicId: string, turns: readonly TranscriptTurn[]) => {
       const accessToken = createAccessToken();
       const sessionId = `pasted_${createAccessToken()}`;
-      finalizationRef.current = { source: "pasted", sessionId, topicId, accessToken, turns };
+      finalizationRef.current = {
+        source: "pasted",
+        sessionId,
+        topicId,
+        accessToken,
+        learnerKey: getLearnerKey(),
+        turns,
+      };
       transition({
         ...initialState,
         finishedConversation: {

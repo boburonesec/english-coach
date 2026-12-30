@@ -1,6 +1,6 @@
 # Learner model
 
-The learner model is a changing, evidence-backed view of what will most improve a learner's next conversations. This document defines concepts only; it deliberately does not define a database schema.
+The learner model is a changing, evidence-backed view of what will most improve a learner's next conversations. This document defines concepts; [ADR 007](../adr/007-practice-and-learner-evidence.md) defines the first implementation, which covers targets, evidence, status, and context diversity by topic. Listening bottlenecks are not covered yet.
 
 > observation != learner state
 

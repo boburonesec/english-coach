@@ -11,6 +11,9 @@ export class ConversationRepository {
   /** Stores a conversation once; a retry returns the record already stored. */
   async finalize(conversation: FinalizeConversationRequest): Promise<string> {
     const client = this.database.getClient();
+    const keyHash = hashAccessToken(conversation.learnerKey);
+    // Unlike an upsert, this cannot fail when two first conversations are saved at once.
+    await client.learner.createMany({ data: { keyHash }, skipDuplicates: true });
 
     try {
       const created = await client.conversation.create({
@@ -19,6 +22,7 @@ export class ConversationRepository {
           providerSessionId: conversation.sessionId,
           topicId: conversation.topicId,
           accessTokenHash: hashAccessToken(conversation.accessToken),
+          learner: { connect: { keyHash } },
           turns: {
             createMany: {
               data: conversation.turns.map((turn, position) => ({ ...turn, position })),

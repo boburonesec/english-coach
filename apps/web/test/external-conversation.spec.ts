@@ -1,3 +1,4 @@
+import type { ConversationTopic } from "@english-coach/contracts";
 import { describe, expect, it } from "vitest";
 import {
   buildConversationPrompt,
@@ -9,17 +10,34 @@ const read = (text: string) =>
 const expected = ["partner: What would you do?", "learner: I would wait."];
 
 describe("buildConversationPrompt", () => {
-  const prompt = buildConversationPrompt({
+  const topic: ConversationTopic = {
     id: "release-or-delay",
     category: "work",
     title: "Release or delay?",
     context: "A release is due.",
     openingQuestion: "What would you recommend?",
-  });
+  };
+  const prompt = buildConversationPrompt(topic);
 
   it("carries the topic", () => {
     expect(prompt).toContain("A release is due.");
     expect(prompt).toContain("What would you recommend?");
+  });
+
+  it("creates chances to reuse earlier targets, but only when there are some", () => {
+    expect(prompt).not.toContain("earlier conversations");
+    const withTargets = buildConversationPrompt(topic, [
+      {
+        id: "target-id",
+        focus: "Ask a question back",
+        status: "strengthening",
+        neededCount: 1,
+        usedCount: 0,
+        recall: true,
+      },
+    ]);
+    expect(withTargets).toContain("- Ask a question back");
+    expect(withTargets).toContain("Do not mention them");
   });
 
   it("is not mistaken for a conversation when pasted back", () => {
