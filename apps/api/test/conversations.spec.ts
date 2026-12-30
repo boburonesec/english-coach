@@ -10,6 +10,7 @@ const conversation = {
   sessionId: "live_123",
   topicId: "release-or-delay",
   accessToken: "a".repeat(64),
+  learnerKey: "c".repeat(64),
   turns: [
     { speaker: "partner", text: "What would you do?", startMs: 0, endMs: 900 },
     { speaker: "learner", text: "I would wait.", startMs: 1500, endMs: 2500 },
@@ -65,6 +66,7 @@ describe("POST /conversations", () => {
     ["missing session", { ...conversation, sessionId: " " }],
     ["missing access token", { ...conversation, accessToken: undefined }],
     ["guessable access token", { ...conversation, accessToken: "1234" }],
+    ["missing learner key", { ...conversation, learnerKey: undefined }],
     ["missing turns", { ...conversation, turns: undefined }],
     ["no learner speech", { ...conversation, turns: conversation.turns.slice(0, 1) }],
     ["unknown speaker", { ...conversation, turns: [{ ...conversation.turns[1], speaker: "x" }] }],

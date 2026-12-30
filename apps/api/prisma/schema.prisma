@@ -19,6 +19,18 @@ enum ConversationSource {
   pasted
 }
 
+/// One browser's learner. There are no accounts, names, or contact details.
+model Learner {
+  id            String           @id @default(uuid()) @db.Uuid
+  /// SHA-256 of the secret kept by the browser.
+  keyHash       String           @unique @map("key_hash")
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  conversations Conversation[]
+  targets       LearningTarget[]
+
+  @@map("learners")
+}
+
 /// A finished conversation. Rows are written once, at finalization.
 model Conversation {
   id                String             @id @default(uuid()) @db.Uuid
@@ -29,9 +41,13 @@ model Conversation {
   finalizedAt       DateTime           @default(now()) @map("finalized_at") @db.Timestamptz(3)
   /// SHA-256 of the browser's secret. Null for conversations saved before reviews existed.
   accessTokenHash   String?            @map("access_token_hash")
+  /// Null for conversations saved before learners existed.
+  learnerId         String?            @map("learner_id") @db.Uuid
+  learner           Learner?           @relation(fields: [learnerId], references: [id], onDelete: Cascade)
   turns             TranscriptTurn[]
   review            SessionReview?
 
+  @@index([learnerId])
   @@map("conversations")
 }
 
@@ -45,6 +61,7 @@ model TranscriptTurn {
   endMs          Int?                @map("end_ms")
   conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   observations   ReviewObservation[]
+  targetUses     TargetUse[]
 
   @@id([conversationId, position])
   @@map("transcript_turns")
@@ -57,6 +74,11 @@ enum ObservationCategory {
   participation
 }
 
+enum ObservationKind {
+  strength
+  improvement
+}
+
 /// The answer the learner brought back from an AI chat. Importing again replaces it.
 model SessionReview {
   conversationId String              @id @map("conversation_id") @db.Uuid
@@ -65,21 +87,108 @@ model SessionReview {
   importedAt     DateTime            @default(now()) @map("imported_at") @db.Timestamptz(3)
   conversation   Conversation        @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   observations   ReviewObservation[]
+  priorities     CoachingPriority[]
+  targetUses     TargetUse[]
 
   @@map("session_reviews")
 }
 
-/// Evidence about one learner turn, not a conclusion about the learner.
-model ReviewObservation {
+/// One of at most three things to work on, chosen from a single review. Replaced with it.
+model CoachingPriority {
+  /// New for every import, so a stale page cannot change a newer selection.
+  id             String              @id @db.Uuid
   conversationId String              @map("conversation_id") @db.Uuid
   position       Int
-  category       ObservationCategory
-  turnPosition   Int                 @map("turn_position")
-  quote          String
-  note           String
+  focus          String
+  reason         String
+  /// Set while the learner rejects this priority.
+  dismissedAt    DateTime?           @map("dismissed_at") @db.Timestamptz(3)
+  /// What this priority is evidence for. Null when the conversation has no learner.
+  targetId       String?             @map("target_id") @db.Uuid
+  target         LearningTarget?     @relation(fields: [targetId], references: [id], onDelete: SetNull)
   review         SessionReview       @relation(fields: [conversationId], references: [conversationId], onDelete: Cascade)
-  turn           TranscriptTurn      @relation(fields: [conversationId, turnPosition], references: [conversationId, position], onDelete: Cascade)
+  observations   ReviewObservation[]
+  practice       PracticeAttempt[]
+
+  @@index([targetId])
+  @@unique([conversationId, position])
+  @@map("coaching_priorities")
+}
+
+/// Evidence about one learner turn, not a conclusion about the learner.
+model ReviewObservation {
+  conversationId   String              @map("conversation_id") @db.Uuid
+  position         Int
+  category         ObservationCategory
+  /// Null when the answer did not say, and for reviews saved before kinds existed.
+  kind             ObservationKind?
+  turnPosition     Int                 @map("turn_position")
+  quote            String
+  note             String
+  /// The priority this observation supports, if any.
+  priorityPosition Int?                @map("priority_position")
+  review           SessionReview       @relation(fields: [conversationId], references: [conversationId], onDelete: Cascade)
+  turn             TranscriptTurn      @relation(fields: [conversationId, turnPosition], references: [conversationId, position], onDelete: Cascade)
+  priority         CoachingPriority?   @relation(fields: [conversationId, priorityPosition], references: [conversationId, position], onDelete: NoAction, onUpdate: NoAction)
 
   @@id([conversationId, position])
   @@map("review_observations")
+}
+
+enum PracticeResult {
+  used
+  not_yet
+}
+
+/// Reported by the AI chat. A new import for the same conversation replaces it.
+model PracticeAttempt {
+  priorityId String           @map("priority_id") @db.Uuid
+  position   Int
+  situation  String
+  answer     String
+  result     PracticeResult
+  note       String
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  priority   CoachingPriority @relation(fields: [priorityId], references: [id], onDelete: Cascade)
+
+  @@id([priorityId, position])
+  @@map("practice_attempts")
+}
+
+/// Something to carry between conversations. Its status is computed from evidence, not stored.
+model LearningTarget {
+  id         String             @id @default(uuid()) @db.Uuid
+  learnerId  String             @map("learner_id") @db.Uuid
+  focus      String
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Set while the learner does not want to work on it.
+  retiredAt  DateTime?          @map("retired_at") @db.Timestamptz(3)
+  learner    Learner            @relation(fields: [learnerId], references: [id], onDelete: Cascade)
+  priorities CoachingPriority[]
+  uses       TargetUse[]
+
+  @@index([learnerId])
+  @@map("learning_targets")
+}
+
+enum TargetUseResult {
+  used
+  missed
+}
+
+/// Evidence about an earlier target in a later conversation. Replaced with the review.
+model TargetUse {
+  conversationId String          @map("conversation_id") @db.Uuid
+  targetId       String          @map("target_id") @db.Uuid
+  result         TargetUseResult
+  turnPosition   Int             @map("turn_position")
+  quote          String
+  note           String
+  review         SessionReview   @relation(fields: [conversationId], references: [conversationId], onDelete: Cascade)
+  turn           TranscriptTurn  @relation(fields: [conversationId, turnPosition], references: [conversationId, position], onDelete: Cascade)
+  target         LearningTarget  @relation(fields: [targetId], references: [id], onDelete: Cascade)
+
+  @@id([conversationId, targetId])
+  @@index([targetId])
+  @@map("target_uses")
 }

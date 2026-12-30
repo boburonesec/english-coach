@@ -1,11 +1,19 @@
-import type { ConversationTopic, TranscriptSpeaker, TranscriptTurn } from "@english-coach/contracts";
+import type {
+  ConversationTopic,
+  LearningTarget,
+  TranscriptSpeaker,
+  TranscriptTurn,
+} from "@english-coach/contracts";
 import { hasLearnerSpeech } from "./conversation-transcript";
 
 const MAX_TURNS = 2_000;
 const MAX_TURN_LENGTH = 20_000;
 
 /** Lets the learner hold the conversation in any AI chat, by voice or by typing. */
-export function buildConversationPrompt(topic: ConversationTopic): string {
+export function buildConversationPrompt(
+  topic: ConversationTopic,
+  recallTargets: readonly LearningTarget[] = [],
+): string {
   return [
     "Be my English conversation partner. I am an adult at about B1 level and I want to practice speaking spontaneously. You are a partner, not a teacher.",
     [
@@ -20,6 +28,15 @@ export function buildConversationPrompt(topic: ConversationTopic): string {
       "- Do not correct my English or praise it. If you do not understand me, just ask.",
       "- Give a short hint only when I ask for one.",
     ].join("\n"),
+    ...(recallTargets.length > 0
+      ? [
+          [
+            "I am trying to use these points from earlier conversations:",
+            ...recallTargets.map(({ focus }) => `- ${focus}`),
+            "Ask questions that give me a natural chance to use them in this topic. Do not mention them, test me, or say whether I used them.",
+          ].join("\n"),
+        ]
+      : []),
     [
       'When I say "finish the conversation", stop and write the whole transcript in one code block:',
       '- Start every turn on a new line with "LEARNER:" for me or "PARTNER:" for you.',

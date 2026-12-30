@@ -1,6 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { FinalizeConversationRequest } from "@english-coach/contracts";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { hashAccessToken } from "../src/conversation/access-token";
 import { ConversationRepository } from "../src/conversation/conversation.repository";
 import { DatabaseService } from "../src/database/database.service";
 import type { PrismaClient } from "../src/generated/prisma/client";
@@ -9,6 +10,7 @@ const connectionString = process.env.TEST_DATABASE_URL;
 
 describe.skipIf(!connectionString)("ConversationRepository with PostgreSQL", () => {
   const sessionId = `test_${randomUUID()}`;
+  const learnerKey = randomBytes(32).toString("hex");
   const databaseService = new DatabaseService();
   let repository: ConversationRepository;
   let database: PrismaClient;
@@ -20,7 +22,8 @@ describe.skipIf(!connectionString)("ConversationRepository with PostgreSQL", () 
   });
 
   afterAll(async () => {
-    await database.conversation.deleteMany({ where: { providerSessionId: { startsWith: sessionId } } });
+    // Conversations are deleted with their learner.
+    await database.learner.deleteMany({ where: { keyHash: hashAccessToken(learnerKey) } });
     await databaseService.onModuleDestroy();
     vi.unstubAllEnvs();
   });
@@ -31,6 +34,7 @@ describe.skipIf(!connectionString)("ConversationRepository with PostgreSQL", () 
       sessionId,
       topicId: "release-or-delay",
       accessToken: "a".repeat(64),
+      learnerKey,
       turns: [
         { speaker: "partner", text: "What would you do?", startMs: 0, endMs: 900 },
         { speaker: "learner", text: "I’d wait — “maybe”.", startMs: 1500, endMs: 2500 },
@@ -69,6 +73,7 @@ describe.skipIf(!connectionString)("ConversationRepository with PostgreSQL", () 
       sessionId: `${sessionId}_pasted`,
       topicId: "release-or-delay",
       accessToken: "a".repeat(64),
+      learnerKey,
       turns: [{ speaker: "learner", text: "I would wait.", startMs: null, endMs: null }],
     });
     const stored = await database.conversation.findUniqueOrThrow({
@@ -77,5 +82,15 @@ describe.skipIf(!connectionString)("ConversationRepository with PostgreSQL", () 
     });
     expect(stored.source).toBe("pasted");
     expect(stored.turns[0]).toMatchObject({ startMs: null, endMs: null });
+  });
+
+  it("connects conversations with the same key to one learner and stores only its hash", async () => {
+    const learners = await database.learner.findMany({
+      where: { keyHash: hashAccessToken(learnerKey) },
+      include: { conversations: true },
+    });
+    expect(learners).toHaveLength(1);
+    expect(learners[0]!.conversations).toHaveLength(2);
+    expect(learners[0]!.keyHash).not.toBe(learnerKey);
   });
 });

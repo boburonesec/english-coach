@@ -1,6 +1,6 @@
 # MVP v0 contract
 
-MVP v0 tests whether interesting conversations create regular use, whether focused coaching improves active English, and whether the product can identify the next useful practice. This document describes the intended MVP; the repository bootstrap does not implement it.
+MVP v0 tests whether interesting conversations create regular use, whether focused coaching improves active English, and whether the product can identify the next useful practice. This document describes the intended MVP; [vertical slices](../development/vertical-slices.md) records what is implemented.
 
 ## Core session
 
